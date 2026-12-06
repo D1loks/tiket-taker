@@ -1,0 +1,9 @@
+{
+  "event_url": "https://www.ebilet.pl/muzyka/hip-hop-rap/bedoes2115",
+  "max_price_pln": 300,
+  "ticket_type": "płyta",
+  "check_every_minutes": 4,
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
+  "desktop_alert": true
+}
