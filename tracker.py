@@ -91,6 +91,7 @@ def parse(page, ticket_type=""):
     why = []
     prices = set()
     availability = []
+    ld_availability = []
 
     # 1) JSON-LD (schema.org Event/Offer)
     for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', page, re.S | re.I):
@@ -109,10 +110,10 @@ def parse(page, ticket_type=""):
                     if p:
                         prices.add(p)
                 if isinstance(node.get("availability"), str):
-                    availability.append(node["availability"].rsplit("/", 1)[-1].lower())
+                    ld_availability.append(node["availability"].rsplit("/", 1)[-1].lower())
                 stack.extend(v for v in node.values() if isinstance(v, (dict, list)))
-    if availability:
-        why.append(f"JSON-LD availability={availability}")
+    if ld_availability:
+        why.append(f"JSON-LD availability={ld_availability}")
 
     # 2) meta-теги товару (product:availability / product:price:amount)
     for prop, content in re.findall(
@@ -154,17 +155,19 @@ def parse(page, ticket_type=""):
     if buy_text:
         why.append(f"текст: {buy_text}")
 
-    in_stock = any(a in ("instock", "in_stock", "limitedavailability", "onlineonly") for a in availability)
-    out = any(a in ("soldout", "outofstock", "out_of_stock") for a in availability)
+    # Пріоритет: JSON-LD (найточніше) > текст "wyprzedane" > meta-тег (eBilet завжди пише "in stock")
+    def classify(vals):
+        if any(a in ("instock", "in_stock", "limitedavailability", "onlineonly", "presale") for a in vals):
+            return "available"
+        if any(a in ("soldout", "outofstock", "out_of_stock") for a in vals):
+            return "sold_out"
+        return None
 
-    if sold_out_text and not buy_text:
+    status = classify(ld_availability)
+    if status is None and sold_out_text:
         status = "sold_out"
-    elif out and not in_stock:
-        status = "sold_out"
-    elif in_stock or buy_text:
-        status = "available"
-    else:
-        status = "unknown"
+    if status is None:
+        status = classify(availability) or ("available" if buy_text else "unknown")
 
     prices = sorted(p for p in prices if p > 0)
     return {"status": status, "min_price": prices[0] if prices else None,
